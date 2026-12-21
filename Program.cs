@@ -14,11 +14,13 @@ namespace OculusVersionDownloader
             [Option('t', "accessToken", Required = false, HelpText = "This is required, but it can be set via env. Your Oculus platform utlilty token. Generate one at https://developers.meta.com/vr/manage/settings/general")]
             public string? AccessToken { get; set; }
 
-            [Option('i', "id", Required = true, HelpText = "The id of the version you are trying to download, e.g. 26445776625041820")]
-            public required long Id { get; set; }
+            // the ids will be fetched from the oculusdb api
+            // [Option('i', "id", Required = true, HelpText = "The id of the version you are trying to download, e.g. 26445776625041820")]
+            // public required long Id { get; set; }
 
-            [Option("hash", Required = false, HelpText = "Should OVD hash the download.")]
-            public bool Hash { get; set; } = false;
+            // hashing will be forced
+            // [Option("hash", Required = false, HelpText = "Should OVD hash the download.")]
+            // public bool Hash { get; set; } = false;
         }
         static async Task Main(string[] args)
         {
@@ -86,13 +88,10 @@ namespace OculusVersionDownloader
                 File.AppendAllText("completed.csv", $"{id},{createdAt},{versionCode},{Convert.ToHexString(hash)}\n");
             }
 
-            // if (!DownloadAPK(client, token, o.Id, o.Hash))
-            // {
-            //     client.Dispose();
+            // if (!DownloadAPK(client, token, id, true))
             //     return;
-            // }
 
-            // DownloadOBB(client, token, o.Id, o.Hash);
+            // DownloadOBB(client, token, id, true);
         }
 
         static bool DownloadAPK(HttpClient client, string token, long id, bool shouldHash)
