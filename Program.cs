@@ -28,7 +28,6 @@ namespace RecRoomOculusDownloader
         static void Run(string token, long id)
         {
             using HttpClient client = new();
-            // using a reference for the cleint is most definitely not needed
             if (!DownloadAPK(client, token, id))
             {
                 client.Dispose();
