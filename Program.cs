@@ -2,6 +2,7 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace RecRoomOculusDownloader
@@ -15,6 +16,9 @@ namespace RecRoomOculusDownloader
 
             [Option('i', "id", Required = true, HelpText = "The id of the version you are trying to download, e.g. 26445776625041820")]
             public required long Id { get; set; }
+
+            [Option("hash", Required = false, HelpText = "Should RROD hash the download.")]
+            public bool Hash { get; set; } = false;
         }
         static void Main(string[] args)
         {
@@ -28,23 +32,23 @@ namespace RecRoomOculusDownloader
                         Console.WriteLine("[!] Please provide a access token either through the CLI arguments or through environment variables.");
                         return;
                     }
-                    Run(token, o.Id);
+                    Run(o, token);
                 });
         }
 
-        static void Run(string token, long id)
+        static void Run(Options o, string token)
         {
             using HttpClient client = new();
-            if (!DownloadAPK(client, token, id))
+            if (!DownloadAPK(client, token, o.Id, o.Hash))
             {
                 client.Dispose();
                 return;
             }
 
-            DownloadOBB(client, token, id);
+            DownloadOBB(client, token, o.Id, o.Hash);
         }
 
-        static bool DownloadAPK(HttpClient client, string token, long id)
+        static bool DownloadAPK(HttpClient client, string token, long id, bool shouldHash)
         {
             string url = $"https://securecdn.oculus.com/binaries/download?id={id}&access_token={token}";
             using var response = client.Send(new HttpRequestMessage(HttpMethod.Get, url), HttpCompletionOption.ResponseHeadersRead);
@@ -62,12 +66,14 @@ namespace RecRoomOculusDownloader
             Console.WriteLine("[-] Downloading RecRoom_OculusAndroid.apk");
             using var source = response.Content.ReadAsStream();
             using var dest = File.Create("RecRoom_OculusAndroid.apk");
-            CopyProgress(source, dest, headers.ContentLength);
+            string hash = CopyProgress(source, dest, headers.ContentLength, shouldHash);
             Console.WriteLine("[*] Downloaded RecRoom_OculusAndroid.apk");
+            if (shouldHash)
+                Console.WriteLine($"[*] SHA256: {hash}");
             return true;
         }
 
-        static bool DownloadOBB(HttpClient client, string token, long id)
+        static bool DownloadOBB(HttpClient client, string token, long id, bool shouldHash)
         {
             var body = JsonConvert.SerializeObject(new
             {
@@ -127,8 +133,10 @@ namespace RecRoomOculusDownloader
                 Console.WriteLine($"[-] Downloading {filename}");
                 using var source = obbResponse.Content.ReadAsStream();
                 using var dest = File.Create(filename.ToString());
-                CopyProgress(source, dest, headers.ContentLength);
+                string hash = CopyProgress(source, dest, headers.ContentLength, shouldHash);
                 Console.WriteLine($"[*] Downloaded {filename}");
+                if (shouldHash)
+                    Console.WriteLine($"[*] SHA256: {hash}");
             }
             catch (InvalidOperationException ex)
             {
@@ -144,7 +152,7 @@ namespace RecRoomOculusDownloader
 
             return true;
         }
-        static void CopyProgress(Stream source, Stream dest, long? length)
+        static string CopyProgress(Stream source, Stream dest, long? length, bool hash = false)
         {
             byte[] buffer = new byte[81920];
             long downloaded = 0;
@@ -152,10 +160,13 @@ namespace RecRoomOculusDownloader
 
             var stopwatch = Stopwatch.StartNew();
             long lastUpdate = 0;
+        
+            using var hasher = hash ? IncrementalHash.CreateHash(HashAlgorithmName.SHA256) : null;
 
             while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
             {
                 dest.Write(buffer, 0, read);
+                hasher?.AppendData(buffer, 0, read);
                 downloaded += read;
 
                 if (stopwatch.ElapsedMilliseconds - lastUpdate < 250 && downloaded != length)
@@ -185,6 +196,7 @@ namespace RecRoomOculusDownloader
             }
 
             Console.WriteLine();
+            return hasher != null ? Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant() : "";
         }
     }
 }

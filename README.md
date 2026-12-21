@@ -11,9 +11,12 @@ Dont expect the cleanest, best code, I haven't touched c# in some time...
 ## Usage
 I wont be providing releases, im lazy, and you should be able to do it anyways
 
-Get your token at https://developers.meta.com/vr/manage/settings/general, I'll probably implement env support so it doesnt show in history or anything
+Get your token at https://developers.meta.com/vr/manage/settings/general
 
-Anyways, to use it you can just run 
+I recommend you put your token in `.env` an example is shown at [.env.example](.env.example)
+
+Anyways, to use it you can just run
 ```bash
-dotnet run -c Release -t "YOUR_META_DEV_TOKEN" -i THE_ID_OF_THE_VERSION_YOU_WANT_TO_DOWNLOAD
+dotnet run -c Release -t "YOUR_META_DEV_TOKEN__DO_NOT_USE_THIS_IF_YOU_ARE_USING_ENV" -i THE_ID_OF_THE_VERSION_YOU_WANT_TO_DOWNLOAD
 ```
+If you want RROD to hash the downloads then just append `--hash` to the command
