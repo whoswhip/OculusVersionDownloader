@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace RecRoomOculusDownloader
+namespace OculusVersionDownloader
 {
     internal class Program
     {
@@ -17,7 +17,7 @@ namespace RecRoomOculusDownloader
             [Option('i', "id", Required = true, HelpText = "The id of the version you are trying to download, e.g. 26445776625041820")]
             public required long Id { get; set; }
 
-            [Option("hash", Required = false, HelpText = "Should RROD hash the download.")]
+            [Option("hash", Required = false, HelpText = "Should OVD hash the download.")]
             public bool Hash { get; set; } = false;
         }
         static void Main(string[] args)
@@ -56,6 +56,12 @@ namespace RecRoomOculusDownloader
             var headers = response.Content.Headers;
             string? contentType = headers.ContentType?.MediaType;
             var disposition = headers.ContentDisposition;
+            string filename = disposition?.FileNameStar ?? disposition?.FileName ?? $"{id}.apk";
+            if (filename.Length > 255 || filename.Split('.')[^1].ToLowerInvariant() != "apk")
+            {
+                Console.WriteLine($"[!] Meta returned an invalid filename: {filename}");
+                return false;
+            }
             long? length = headers.ContentLength;
             // funny syntax !=!
             if (contentType is not "application/vnd.android.package-archive")
@@ -63,11 +69,11 @@ namespace RecRoomOculusDownloader
                 Console.WriteLine("[!] Meta didnt return an APK");
                 return false;
             }
-            Console.WriteLine("[-] Downloading RecRoom_OculusAndroid.apk");
+            Console.WriteLine($"[-] Downloading {filename}");
             using var source = response.Content.ReadAsStream();
-            using var dest = File.Create("RecRoom_OculusAndroid.apk");
+            using var dest = File.Create(filename);
             string hash = CopyProgress(source, dest, headers.ContentLength, shouldHash);
-            Console.WriteLine("[*] Downloaded RecRoom_OculusAndroid.apk");
+            Console.WriteLine($"[*] Downloaded {filename}");
             if (shouldHash)
                 Console.WriteLine($"[*] SHA256: {hash}");
             return true;
@@ -118,6 +124,11 @@ namespace RecRoomOculusDownloader
                 if (uri is null || filename is null)
                 {
                     Console.WriteLine("[!] Could not find uri or filename in obb_binary");
+                    return false;
+                }
+                if (filename.ToString().Length > 255 || filename.ToString().Split('.')[^1].ToLowerInvariant() != "obb")
+                {
+                    Console.WriteLine($"[!] Meta returned an invalid filename: {filename}");
                     return false;
                 }
                 string newUri = uri.ToString() + $"&access_token={token}";

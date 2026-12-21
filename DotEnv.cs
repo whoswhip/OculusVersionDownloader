@@ -1,4 +1,4 @@
-namespace RecRoomOculusDownloader
+namespace OculusVersionDownloader
 {
     /// <summary>
     /// https://dusted.codes/dotenv-in-dotnet
