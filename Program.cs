@@ -37,17 +37,42 @@ namespace OculusVersionDownloader
                             return;
                         }
 
-                        await Run(o, token);
+                        await Run(token);
                     },
                     static errors => Task.CompletedTask
                 );
         }
         const string csvHeader = "id,createdAt,versionCode,apkHash,obbHash";
-        static async Task Run(Options o, string token)
+        static async Task Run(string token)
+        {
+            var completedVersions = ParseCompleted();
+
+            using HttpClient client = new();
+            string res = await client.GetStringAsync("https://oculusdb.rui2015.me/api/v1/versions/2173678582678296?onlydownloadable=true");
+            JArray json = JArray.Parse(res);
+            foreach (var version in json)
+            {
+                long? createdAt = (long?)version["created_date"];
+                int? versionCode = (int?)version["versionCode"];
+                long? id = (long?)version["id"];
+                if (id is null || versionCode is null || createdAt is null)
+                    continue;
+                if (completedVersions.ContainsKey((long)id))
+                    continue;
+                string? apkHash = await DownloadAPK(client, token, (long)id);
+                if (apkHash is null)
+                    continue;
+                string? obbHash = await DownloadOBB(client, token, (long)id);
+                completedVersions[(long)id] = new((long)createdAt, (int)versionCode, Convert.FromHexString(apkHash), Convert.FromHexString(obbHash ?? ""));
+                File.AppendAllText("completed.csv", $"{id},{createdAt},{versionCode},{apkHash},{obbHash}\n");
+            }
+        }
+
+        static Dictionary<long, Tuple<long, int, byte[], byte[]>> ParseCompleted()
         {
             // id <created_at, versionCode, apkHash, obbHash>
             // byte array for the hash since it should use less memory
-            Dictionary<long, Tuple<long, int, byte[], byte[]>> completedVersions = [];
+            Dictionary<long, Tuple<long, int, byte[], byte[]>> cv = [];
             if (File.Exists("completed.csv"))
             {
                 foreach (string line in File.ReadLines("completed.csv"))
@@ -65,67 +90,107 @@ namespace OculusVersionDownloader
                         continue;
                     byte[] apkHash = Convert.FromHexString(values[3]);
                     byte[] obbHash = Convert.FromHexString(values[4]);
-                    completedVersions[id] = new(createdAt, versionCode, apkHash, obbHash);
+                    cv[id] = new(createdAt, versionCode, apkHash, obbHash);
                 }
             }
             else
                 File.WriteAllText("completed.csv", csvHeader + "\n");
-
-            using HttpClient client = new();
-            string res = await client.GetStringAsync("https://oculusdb.rui2015.me/api/v1/versions/2173678582678296?onlydownloadable=true");
-            JArray json = JArray.Parse(res);
-            foreach (var version in json)
-            {
-                long? createdAt = (long?)version["created_date"];
-                int? versionCode = (int?)version["versionCode"];
-                long? id = (long?)version["id"];
-                if (id is null || versionCode is null || createdAt is null)
-                    continue;
-                if (completedVersions.ContainsKey((long)id))
-                    continue;
-                byte[] hash = Convert.FromHexString("68656C6C6F2074686973206973206120706C616365686F6C6465722031323334");
-                completedVersions[(long)id] = new((long)createdAt, (int)versionCode, hash, []);
-                File.AppendAllText("completed.csv", $"{id},{createdAt},{versionCode},{Convert.ToHexString(hash)},\n");
-            }
-
-            // if (!DownloadAPK(client, token, id, true))
-            //     return;
-
-            // DownloadOBB(client, token, id, true);
+            return cv;
         }
 
-        static bool DownloadAPK(HttpClient client, string token, long id, bool shouldHash)
+        // TODO: bring this to the main branch
+        // slightly modified to check more
+        // https://stackoverflow.com/a/65120669
+        static bool IsValidFilename(string name, string extension)
+        {
+            // empty names are not allowed
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+
+            if (name.Length > 255 || Encoding.UTF8.GetByteCount(name) > 255)
+                return false;
+
+            // check for characters that are not allowed in a file name
+            if (Path.GetInvalidFileNameChars().Any(c => name.Contains(c)))
+                return false;
+
+            // https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
+            if (name.IndexOfAny(['<', '>', ':', '"', '/', '\\', '|', '?', '*']) >= 0 || name.Any(char.IsControl))
+                return false;
+
+            if (!Path.GetExtension(name).Equals(extension, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            name = name.Split('.')[0].TrimEnd();
+            // check for reserved names
+            if (name.Equals(".", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("..", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("CON", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("CONIN$", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("CONOUT$", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM1", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM2", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM3", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM4", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM5", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM6", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM7", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM8", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM9", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM¹", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM²", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM³", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT1", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT2", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT3", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT4", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT5", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT6", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT7", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT8", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT9", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT¹", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT²", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT³", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return true;
+        }
+
+        static async Task<string?> DownloadAPK(HttpClient client, string token, long id)
         {
             string url = $"https://securecdn.oculus.com/binaries/download?id={id}&access_token={token}";
-            using var response = client.Send(new HttpRequestMessage(HttpMethod.Get, url), HttpCompletionOption.ResponseHeadersRead);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
             var headers = response.Content.Headers;
             string? contentType = headers.ContentType?.MediaType;
             var disposition = headers.ContentDisposition;
             string filename = disposition?.FileNameStar ?? disposition?.FileName ?? $"{id}.apk";
-            if (filename.Length > 255 || filename.Split('.')[^1].ToLowerInvariant() != "apk")
+            if (filename.Length >= 2 && filename[0] == '"' && filename[^1] == '"')
+                filename = filename[1..^1];
+            if (!IsValidFilename(filename, ".apk"))
             {
                 Console.WriteLine($"[!] Meta returned an invalid filename: {filename}");
-                return false;
+                return null;
             }
-            long? length = headers.ContentLength;
             // funny syntax !=!
             if (contentType is not "application/vnd.android.package-archive")
             {
                 Console.WriteLine("[!] Meta didnt return an APK");
-                return false;
+                return null;
             }
             Console.WriteLine($"[-] Downloading {filename}");
-            using var source = response.Content.ReadAsStream();
-            using var dest = File.Create(filename);
-            string hash = CopyProgress(source, dest, headers.ContentLength, shouldHash);
+            string hash = await Download(response.Content, filename);
             Console.WriteLine($"[*] Downloaded {filename}");
-            if (shouldHash)
-                Console.WriteLine($"[*] SHA256: {hash}");
-            return true;
+            Console.WriteLine($"[*] SHA256: {hash}");
+            return hash;
         }
 
-        static bool DownloadOBB(HttpClient client, string token, long id, bool shouldHash)
+        static async Task<string?> DownloadOBB(HttpClient client, string token, long id)
         {
             var body = JsonConvert.SerializeObject(new
             {
@@ -144,72 +209,114 @@ namespace OculusVersionDownloader
                     "application/json"
                 )
             };
-            using var response = client.Send(request);
+            using var response = await client.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 Console.WriteLine($"[!] HTTP {(int)response.StatusCode}: {response.ReasonPhrase}");
-                Console.WriteLine(response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
-                return false;
+                Console.WriteLine(await response.Content.ReadAsStringAsync());
+
+                return null;
             }
-            using var stream = response.Content.ReadAsStream();
+
+            await using var stream = await response.Content.ReadAsStreamAsync();
             using var reader = new StreamReader(stream);
             using var jsonR = new JsonTextReader(reader);
-            var result = JObject.Load(jsonR);
 
-            // this is ass
+            var result = await JObject.LoadAsync(jsonR);
+
             try
             {
+                // this is ass
                 var obbBinary = result["data"]?["node"]?["obb_binary"];
                 if (obbBinary is null)
                 {
                     Console.WriteLine("[!] Could not find obb_binary in response");
-                    return false;
+                    return null;
                 }
                 var uri = obbBinary["uri"];
                 var filename = obbBinary["file_name"];
                 if (uri is null || filename is null)
                 {
                     Console.WriteLine("[!] Could not find uri or filename in obb_binary");
-                    return false;
+                    return null;
                 }
-                if (filename.ToString().Length > 255 || filename.ToString().Split('.')[^1].ToLowerInvariant() != "obb")
+                if (!IsValidFilename(filename.ToString(), ".obb"))
                 {
                     Console.WriteLine($"[!] Meta returned an invalid filename: {filename}");
-                    return false;
+                    return null;
                 }
                 string newUri = uri.ToString() + $"&access_token={token}";
-                using var obbResponse = client.Send(new HttpRequestMessage(HttpMethod.Get, newUri), HttpCompletionOption.ResponseHeadersRead);
+                using var obbResponse = await client.SendAsync(new HttpRequestMessage(HttpMethod.Get, newUri), HttpCompletionOption.ResponseHeadersRead);
                 obbResponse.EnsureSuccessStatusCode();
                 var headers = obbResponse.Content.Headers;
                 string? contentType = headers.ContentType?.MediaType;
                 if (contentType is not "application/octet-stream")
                 {
                     Console.WriteLine("[!] Meta did not return an OBB file");
-                    return false;
+                    return null;
                 }
                 Console.WriteLine($"[-] Downloading {filename}");
-                using var source = obbResponse.Content.ReadAsStream();
-                using var dest = File.Create(filename.ToString());
-                string hash = CopyProgress(source, dest, headers.ContentLength, shouldHash);
+                string hash = await Download(obbResponse.Content, filename.ToString());
                 Console.WriteLine($"[*] Downloaded {filename}");
-                if (shouldHash)
-                    Console.WriteLine($"[*] SHA256: {hash}");
+                Console.WriteLine($"[*] SHA256: {hash}");
+                return hash;
             }
             catch (InvalidOperationException ex)
             {
                 Console.WriteLine($"[!] obb_binary likely doesn't exist {ex.Message}");
                 Console.WriteLine("[!] This version may not have an OBB file?");
-                return false;
+                return null;
             }
             catch (Exception ex)
             {
                 Console.WriteLine(ex.Message);
-                return false;
+                return null;
             }
-
-            return true;
         }
-        static string CopyProgress(Stream source, Stream dest, long? length, bool hash = false)
+
+        static async Task<string> Download(HttpContent content, string filename)
+        {
+            string finalPath = Path.GetFullPath(filename);
+            string tempPath = Path.Combine(Path.GetDirectoryName(finalPath)!, $"{Guid.NewGuid():N}.part");
+            bool tempCreated = false;
+
+            try
+            {
+                await using var source = await content.ReadAsStreamAsync();
+                string hash;
+                await using (var dest = new FileStream(tempPath,FileMode.CreateNew,FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                {
+                    tempCreated = true;
+                    hash = await CopyProgress(source, dest, content.Headers.ContentLength, true);
+
+                    if (content.Headers.ContentLength is long length && dest.Length != length)
+                        throw new IOException($"Incomplete download, expected {length} bytes, but got {dest.Length}");
+                }
+                File.Move(tempPath, finalPath, overwrite: true);
+                tempCreated = false;
+                return hash;
+            }
+            finally
+            {
+                if (tempCreated)
+                {
+                    try
+                    {
+                        File.Delete(tempPath);
+                    }
+                    catch (IOException ex)
+                    {
+                        Console.WriteLine($"[!] Couldnt delete temp file: {ex.Message}");
+                    }
+                    catch (UnauthorizedAccessException ex)
+                    {
+                        Console.WriteLine($"[!] Couldnt delete temp file: {ex.Message}");
+                    }
+                }
+            }
+        }
+
+        static async Task<string> CopyProgress(Stream source, Stream dest, long? length, bool hash = false)
         {
             byte[] buffer = new byte[81920];
             long downloaded = 0;
@@ -220,9 +327,9 @@ namespace OculusVersionDownloader
         
             using var hasher = hash ? IncrementalHash.CreateHash(HashAlgorithmName.SHA256) : null;
 
-            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            while ((read = await source.ReadAsync(buffer)) > 0)
             {
-                dest.Write(buffer, 0, read);
+                await dest.WriteAsync(buffer.AsMemory(0, read));
                 hasher?.AppendData(buffer, 0, read);
                 downloaded += read;
 
