@@ -69,7 +69,7 @@ namespace OculusVersionDownloader
                 }
             }
             else
-                File.WriteAllText("completed.csv", "id,createdAt,versionCode\n");
+                File.WriteAllText("completed.csv", "id,createdAt,versionCode,hash\n");
 
             using HttpClient client = new();
             string res = await client.GetStringAsync("https://oculusdb.rui2015.me/api/v1/versions/2173678582678296?onlydownloadable=true");
