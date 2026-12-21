@@ -6,3 +6,14 @@
 RecRoom Oculus Downloader (RROD for short) is a simple CLI tool for downloading Oculus builds, it will download the APK and associated OBB. This is completely designed for download Rec Room versions but you could very easily modify it to download other games or to accept any but im lazy so.....
 
 Dont expect the cleanest, best code, I haven't touched c# in some time...
+
+
+## Usage
+I wont be providing releases, im lazy, and you should be able to do it anyways
+
+Get your token at https://developers.meta.com/vr/manage/settings/general, I'll probably implement env support so it doesnt show in history or anything
+
+Anyways, to use it you can just run 
+```bash
+dotnet run -c Release -t "YOUR_META_DEV_TOKEN" -i THE_ID_OF_THE_VERSION_YOU_WANT_TO_DOWNLOAD
+```
