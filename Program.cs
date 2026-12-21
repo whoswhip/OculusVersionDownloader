@@ -20,32 +20,79 @@ namespace OculusVersionDownloader
             [Option("hash", Required = false, HelpText = "Should OVD hash the download.")]
             public bool Hash { get; set; } = false;
         }
-        static void Main(string[] args)
+        static async Task Main(string[] args)
         {
             DotEnv.Load(".env");
-            Parser.Default.ParseArguments<Options>(args)
-                .WithParsed(static o =>
-                {
-                    string? token = o.AccessToken ?? Environment.GetEnvironmentVariable("META_ACCESS_TOKEN");
-                    if (token is null)
+            await Parser.Default.ParseArguments<Options>(args)
+                .MapResult(
+                    static async o =>
                     {
-                        Console.WriteLine("[!] Please provide a access token either through the CLI arguments or through environment variables.");
-                        return;
-                    }
-                    Run(o, token);
-                });
+                        string? token = o.AccessToken ?? Environment.GetEnvironmentVariable("META_ACCESS_TOKEN");
+
+                        if (string.IsNullOrEmpty(token))
+                        {
+                            Console.WriteLine("[!] Please provide an access token.");
+                            return;
+                        }
+
+                        await Run(o, token);
+                    },
+                    static errors => Task.CompletedTask
+                );
         }
 
-        static void Run(Options o, string token)
+        static async Task Run(Options o, string token)
         {
-            using HttpClient client = new();
-            if (!DownloadAPK(client, token, o.Id, o.Hash))
+            // id <created_at, versionCode, hash>
+            // byte array for the hash since it should use less memory
+            Dictionary<long, Tuple<long, int, byte[]>> completedVersions = [];
+            if (File.Exists("completed.csv"))
             {
-                client.Dispose();
-                return;
+                foreach (string line in File.ReadLines("completed.csv"))
+                {
+                    Console.WriteLine(line);
+                    if (line == "id,createdAt,versionCode,hash")
+                        continue;
+                    var values = line.Split(",");
+                    if (values.Length != 4)
+                        continue;
+                    if (!long.TryParse(values[0], out long id))
+                        continue;
+                    if (!long.TryParse(values[1], out long createdAt))
+                        continue;
+                    if (!int.TryParse(values[2], out int versionCode))
+                        continue;
+                    byte[] hash = Convert.FromHexString(values[3]);
+                    completedVersions[id] = new(createdAt, versionCode, hash);
+                }
+            }
+            else
+                File.WriteAllText("completed.csv", "id,createdAt,versionCode\n");
+
+            using HttpClient client = new();
+            string res = await client.GetStringAsync("https://oculusdb.rui2015.me/api/v1/versions/2173678582678296?onlydownloadable=true");
+            JArray json = JArray.Parse(res);
+            foreach (var version in json)
+            {
+                long? createdAt = (long?)version["created_date"];
+                int? versionCode = (int?)version["versionCode"];
+                long? id = (long?)version["id"];
+                if (id is null || versionCode is null || createdAt is null)
+                    continue;
+                if (completedVersions.ContainsKey((long)id))
+                    continue;
+                byte[] hash = Convert.FromHexString("68656C6C6F2074686973206973206120706C616365686F6C6465722031323334");
+                completedVersions[(long)id] = new((long)createdAt, (int)versionCode, hash);
+                File.AppendAllText("completed.csv", $"{id},{createdAt},{versionCode},{Convert.ToHexString(hash)}\n");
             }
 
-            DownloadOBB(client, token, o.Id, o.Hash);
+            // if (!DownloadAPK(client, token, o.Id, o.Hash))
+            // {
+            //     client.Dispose();
+            //     return;
+            // }
+
+            // DownloadOBB(client, token, o.Id, o.Hash);
         }
 
         static bool DownloadAPK(HttpClient client, string token, long id, bool shouldHash)
