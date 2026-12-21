@@ -10,18 +10,25 @@ namespace RecRoomOculusDownloader
     {
         public class Options
         {
-            [Option('t', "accessToken", Required = true, HelpText = "Your Oculus platform utlilty token. Generate one at https://developers.meta.com/vr/manage/settings/general")]
-            public required string AccessToken { get; set; }
+            [Option('t', "accessToken", Required = false, HelpText = "This is required, but it can be set via env. Your Oculus platform utlilty token. Generate one at https://developers.meta.com/vr/manage/settings/general")]
+            public string? AccessToken { get; set; }
 
             [Option('i', "id", Required = true, HelpText = "The id of the version you are trying to download, e.g. 26445776625041820")]
             public required long Id { get; set; }
         }
         static void Main(string[] args)
         {
+            DotEnv.Load(".env");
             Parser.Default.ParseArguments<Options>(args)
-                .WithParsed<Options>(o =>
+                .WithParsed(static o =>
                 {
-                    Run(o.AccessToken, o.Id);
+                    string? token = o.AccessToken ?? Environment.GetEnvironmentVariable("META_ACCESS_TOKEN");
+                    if (token is null)
+                    {
+                        Console.WriteLine("[!] Please provide a access token either through the CLI arguments or through environment variables.");
+                        return;
+                    }
+                    Run(token, o.Id);
                 });
         }
 
