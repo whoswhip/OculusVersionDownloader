@@ -314,6 +314,7 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
-
+.env*
+!.env.example
 *.apk
 *.obb
