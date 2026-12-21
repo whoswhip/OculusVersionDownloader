@@ -42,21 +42,20 @@ namespace OculusVersionDownloader
                     static errors => Task.CompletedTask
                 );
         }
-
+        const string csvHeader = "id,createdAt,versionCode,apkHash,obbHash";
         static async Task Run(Options o, string token)
         {
-            // id <created_at, versionCode, hash>
+            // id <created_at, versionCode, apkHash, obbHash>
             // byte array for the hash since it should use less memory
-            Dictionary<long, Tuple<long, int, byte[]>> completedVersions = [];
+            Dictionary<long, Tuple<long, int, byte[], byte[]>> completedVersions = [];
             if (File.Exists("completed.csv"))
             {
                 foreach (string line in File.ReadLines("completed.csv"))
                 {
-                    Console.WriteLine(line);
-                    if (line == "id,createdAt,versionCode,hash")
+                    if (line == csvHeader)
                         continue;
                     var values = line.Split(",");
-                    if (values.Length != 4)
+                    if (values.Length != 5)
                         continue;
                     if (!long.TryParse(values[0], out long id))
                         continue;
@@ -64,12 +63,13 @@ namespace OculusVersionDownloader
                         continue;
                     if (!int.TryParse(values[2], out int versionCode))
                         continue;
-                    byte[] hash = Convert.FromHexString(values[3]);
-                    completedVersions[id] = new(createdAt, versionCode, hash);
+                    byte[] apkHash = Convert.FromHexString(values[3]);
+                    byte[] obbHash = Convert.FromHexString(values[4]);
+                    completedVersions[id] = new(createdAt, versionCode, apkHash, obbHash);
                 }
             }
             else
-                File.WriteAllText("completed.csv", "id,createdAt,versionCode,hash\n");
+                File.WriteAllText("completed.csv", csvHeader + "\n");
 
             using HttpClient client = new();
             string res = await client.GetStringAsync("https://oculusdb.rui2015.me/api/v1/versions/2173678582678296?onlydownloadable=true");
@@ -84,8 +84,8 @@ namespace OculusVersionDownloader
                 if (completedVersions.ContainsKey((long)id))
                     continue;
                 byte[] hash = Convert.FromHexString("68656C6C6F2074686973206973206120706C616365686F6C6465722031323334");
-                completedVersions[(long)id] = new((long)createdAt, (int)versionCode, hash);
-                File.AppendAllText("completed.csv", $"{id},{createdAt},{versionCode},{Convert.ToHexString(hash)}\n");
+                completedVersions[(long)id] = new((long)createdAt, (int)versionCode, hash, []);
+                File.AppendAllText("completed.csv", $"{id},{createdAt},{versionCode},{Convert.ToHexString(hash)},\n");
             }
 
             // if (!DownloadAPK(client, token, id, true))
