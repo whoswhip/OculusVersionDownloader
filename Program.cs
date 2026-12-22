@@ -57,7 +57,7 @@ namespace OculusVersionDownloader
             string? contentType = headers.ContentType?.MediaType;
             var disposition = headers.ContentDisposition;
             string filename = disposition?.FileNameStar ?? disposition?.FileName ?? $"{id}.apk";
-            if (filename.Length > 255 || filename.Split('.')[^1].ToLowerInvariant() != "apk")
+            if (!IsValidFilename(filename, "apk"))
             {
                 Console.WriteLine($"[!] Meta returned an invalid filename: {filename}");
                 return false;
@@ -126,7 +126,7 @@ namespace OculusVersionDownloader
                     Console.WriteLine("[!] Could not find uri or filename in obb_binary");
                     return false;
                 }
-                if (filename.ToString().Length > 255 || filename.ToString().Split('.')[^1].ToLowerInvariant() != "obb")
+                if (!IsValidFilename(filename.ToString(), "obb"))
                 {
                     Console.WriteLine($"[!] Meta returned an invalid filename: {filename}");
                     return false;
@@ -160,6 +160,67 @@ namespace OculusVersionDownloader
                 Console.WriteLine(ex.Message);
                 return false;
             }
+
+            return true;
+        }
+
+        // slightly modified to check more
+        // https://stackoverflow.com/a/65120669
+        static bool IsValidFilename(string name, string extension)
+        {
+            // empty names are not allowed
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+
+            if (name.Length > 255 || Encoding.UTF8.GetByteCount(name) > 255)
+                return false;
+
+            // check for characters that are not allowed in a file name
+            if (Path.GetInvalidFileNameChars().Any(c => name.Contains(c)))
+                return false;
+
+            // https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
+            if (name.IndexOfAny(['<', '>', ':', '"', '/', '\\', '|', '?', '*']) >= 0 || name.Any(char.IsControl))
+                return false;
+
+            if (!Path.GetExtension(name).Equals(extension, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            name = name.Split('.')[0].TrimEnd();
+            // check for reserved names
+            if (name.Equals(".", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("..", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("CON", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("CONIN$", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("CONOUT$", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM1", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM2", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM3", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM4", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM5", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM6", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM7", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM8", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM9", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM¹", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM²", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("COM³", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT1", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT2", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT3", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT4", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT5", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT6", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT7", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT8", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT9", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT¹", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT²", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("LPT³", StringComparison.OrdinalIgnoreCase))
+                return false;
 
             return true;
         }
