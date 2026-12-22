@@ -98,7 +98,6 @@ namespace OculusVersionDownloader
             return cv;
         }
 
-        // TODO: bring this to the main branch
         // slightly modified to check more
         // https://stackoverflow.com/a/65120669
         static bool IsValidFilename(string name, string extension)
