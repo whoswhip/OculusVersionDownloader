@@ -184,7 +184,7 @@ namespace OculusVersionDownloader
                 return null;
             }
             Console.WriteLine($"[-] Downloading {filename}");
-            string hash = await Download(response.Content, filename);
+            string hash = await Download(response.Content, $"rrba-oculus/{id}/{filename}");
             Console.WriteLine($"[*] Downloaded {filename}");
             Console.WriteLine($"[*] SHA256: {hash}");
             return hash;
@@ -256,7 +256,7 @@ namespace OculusVersionDownloader
                     return null;
                 }
                 Console.WriteLine($"[-] Downloading {filename}");
-                string hash = await Download(obbResponse.Content, filename.ToString());
+                string hash = await Download(obbResponse.Content, $"rrba-oculus/{id}/{filename}");
                 Console.WriteLine($"[*] Downloaded {filename}");
                 Console.WriteLine($"[*] SHA256: {hash}");
                 return hash;
@@ -277,6 +277,7 @@ namespace OculusVersionDownloader
         static async Task<string> Download(HttpContent content, string filename)
         {
             string finalPath = Path.GetFullPath(filename);
+            Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
             string tempPath = Path.Combine(Path.GetDirectoryName(finalPath)!, $"{Guid.NewGuid():N}.part");
             bool tempCreated = false;
 
@@ -284,7 +285,7 @@ namespace OculusVersionDownloader
             {
                 await using var source = await content.ReadAsStreamAsync();
                 string hash;
-                await using (var dest = new FileStream(tempPath,FileMode.CreateNew,FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                await using (var dest = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
                 {
                     tempCreated = true;
                     hash = await CopyProgress(source, dest, content.Headers.ContentLength, true);
